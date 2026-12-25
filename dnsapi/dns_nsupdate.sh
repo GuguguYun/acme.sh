@@ -96,9 +96,10 @@ EOF
   return 0
 }
 
-#Usage: dns_nsupdate_rm   _acme-challenge.www.domain.com
+#Usage: dns_nsupdate_rm   _acme-challenge.www.domain.com   "XKrxpRBosdIKFzxW_CT3KLZNf6q0HG9i01zxXp5CPBs"
 dns_nsupdate_rm() {
   fulldomain=$1
+  txtvalue=$2
 
   NSUPDATE_SERVER="${NSUPDATE_SERVER:-$(_readaccountconf_mutable NSUPDATE_SERVER)}"
   NSUPDATE_SERVER_PORT="${NSUPDATE_SERVER_PORT:-$(_readaccountconf_mutable NSUPDATE_SERVER_PORT)}"
@@ -121,7 +122,13 @@ dns_nsupdate_rm() {
     fi
   fi
 
-  _info "removing ${fulldomain}. txt"
+  #remove only our value: the name may hold other pending challenges, e.g.
+  #of another host renewing a cert for the same name or challenge alias
+  _nsupdate_rm_rr="txt"
+  if [ -n "${txtvalue}" ]; then
+    _nsupdate_rm_rr="txt \"${txtvalue}\""
+  fi
+  _info "removing ${fulldomain}. ${_nsupdate_rm_rr}"
   [ -n "$DEBUG" ] && [ "$DEBUG" -ge "$DEBUG_LEVEL_1" ] && nsdebug="-d"
   [ -n "$DEBUG" ] && [ "$DEBUG" -ge "$DEBUG_LEVEL_2" ] && nsdebug="-D"
 
@@ -133,13 +140,13 @@ dns_nsupdate_rm() {
       if [ -z "${NSUPDATE_KEY}" ]; then
         nsupdate $nsdebug $NSUPDATE_OPT <<EOF
 server ${NS_SERVER}  ${NSUPDATE_SERVER_PORT}
-update delete ${fulldomain}. txt
+update delete ${fulldomain}. ${_nsupdate_rm_rr}
 send
 EOF
       else
         nsupdate -k "${NSUPDATE_KEY}" $nsdebug $NSUPDATE_OPT <<EOF
 server ${NS_SERVER}  ${NSUPDATE_SERVER_PORT}
-update delete ${fulldomain}. txt
+update delete ${fulldomain}. ${_nsupdate_rm_rr}
 send
 EOF
       fi
@@ -149,14 +156,14 @@ EOF
         nsupdate $nsdebug $NSUPDATE_OPT <<EOF
 server ${NS_SERVER}  ${NSUPDATE_SERVER_PORT}
 zone ${NSUPDATE_ZONE}.
-update delete ${fulldomain}. txt
+update delete ${fulldomain}. ${_nsupdate_rm_rr}
 send
 EOF
       else
         nsupdate -k "${NSUPDATE_KEY}" $nsdebug $NSUPDATE_OPT <<EOF
 server ${NS_SERVER}  ${NSUPDATE_SERVER_PORT}
 zone ${NSUPDATE_ZONE}.
-update delete ${fulldomain}. txt
+update delete ${fulldomain}. ${_nsupdate_rm_rr}
 send
 EOF
       fi

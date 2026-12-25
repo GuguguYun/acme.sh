@@ -51,9 +51,10 @@ EOF
   return 0
 }
 
-#Usage: dns_knot_rm   _acme-challenge.www.domain.com
+#Usage: dns_knot_rm   _acme-challenge.www.domain.com   "XKrxpRBosdIKFzxW_CT3KLZNf6q0HG9i01zxXp5CPBs"
 dns_knot_rm() {
   fulldomain=$1
+  txtvalue=$2
   _checkKey || return 1
   [ -n "${KNOT_SERVER}" ] || KNOT_SERVER="localhost"
 
@@ -62,13 +63,19 @@ dns_knot_rm() {
     return 1
   fi
 
-  _info "Removing ${fulldomain}. TXT"
+  #remove only our value: the name may hold other pending challenges, e.g.
+  #of another host renewing a cert for the same name
+  _knot_rm_rr="TXT"
+  if [ -n "${txtvalue}" ]; then
+    _knot_rm_rr="TXT \"${txtvalue}\""
+  fi
+  _info "Removing ${fulldomain}. ${_knot_rm_rr}"
 
   knsupdate <<EOF
 server ${KNOT_SERVER}
 key ${KNOT_KEY}
 zone ${_domain}.
-update del ${fulldomain}. TXT
+update del ${fulldomain}. ${_knot_rm_rr}
 send
 quit
 EOF
