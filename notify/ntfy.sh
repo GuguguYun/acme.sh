@@ -5,6 +5,10 @@
 #NTFY_URL="https://ntfy.sh"
 #NTFY_TOPIC="xxxxxxxxxxxxx"
 #NTFY_TOKEN="xxxxxxxxxxxxx"
+#Optional, for a server behind Cloudflare Access: a service token, sent as the
+#CF-Access-Client-Id and CF-Access-Client-Secret headers.
+#NTFY_ACCESS_CLIENT_ID="xxxxxxxxxxxxx.access"
+#NTFY_ACCESS_CLIENT_SECRET="xxxxxxxxxxxxx"
 
 ntfy_send() {
   _subject="$1"
@@ -37,6 +41,19 @@ ntfy_send() {
     export _H1="Authorization: Bearer $NTFY_TOKEN"
   fi
 
+  NTFY_ACCESS_CLIENT_ID="${NTFY_ACCESS_CLIENT_ID:-$(_readaccountconf_mutable NTFY_ACCESS_CLIENT_ID)}"
+  NTFY_ACCESS_CLIENT_SECRET="${NTFY_ACCESS_CLIENT_SECRET:-$(_readaccountconf_mutable NTFY_ACCESS_CLIENT_SECRET)}"
+  if [ "$NTFY_ACCESS_CLIENT_ID" ] || [ "$NTFY_ACCESS_CLIENT_SECRET" ]; then
+    if [ -z "$NTFY_ACCESS_CLIENT_ID" ] || [ -z "$NTFY_ACCESS_CLIENT_SECRET" ]; then
+      _err "Cloudflare Access needs both NTFY_ACCESS_CLIENT_ID and NTFY_ACCESS_CLIENT_SECRET."
+      return 1
+    fi
+    _saveaccountconf_mutable NTFY_ACCESS_CLIENT_ID "$NTFY_ACCESS_CLIENT_ID"
+    _saveaccountconf_mutable NTFY_ACCESS_CLIENT_SECRET "$NTFY_ACCESS_CLIENT_SECRET"
+    export _H2="CF-Access-Client-Id: $NTFY_ACCESS_CLIENT_ID"
+    export _H3="CF-Access-Client-Secret: $NTFY_ACCESS_CLIENT_SECRET"
+  fi
+
   case "$_statusCode" in
   0)
     _priority="$_priority_default"
@@ -52,12 +69,12 @@ ntfy_send() {
     ;;
   esac
 
-  export _H2="Priority: $_priority"
-  export _H3="Tags: $_tag"
+  #_post sends five headers at most: the priority and the tags go in the
+  #query string, which ntfy reads the same way as the headers.
   export _H4="Title: $PROJECT_NAME: $_subject"
 
   _data="$_content"
-  response="$(_post "$_data" "$NTFY_URL/$NTFY_TOPIC" "" "POST" "")"
+  response="$(_post "$_data" "$NTFY_URL/$NTFY_TOPIC?priority=$_priority&tags=$_tag" "" "POST" "")"
 
   if [ "$?" = "0" ] && _contains "$response" "expires"; then
     _info "ntfy event fired success."
