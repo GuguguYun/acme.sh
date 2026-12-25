@@ -36,13 +36,16 @@ ntfy_send() {
   fi
 
   NTFY_TOKEN="${NTFY_TOKEN:-$(_readaccountconf_mutable NTFY_TOKEN)}"
+  _ntfy_auth=""
   if [ "$NTFY_TOKEN" ]; then
     _saveaccountconf_mutable NTFY_TOKEN "$NTFY_TOKEN"
-    export _H1="Authorization: Bearer $NTFY_TOKEN"
+    _ntfy_auth="Authorization: Bearer $NTFY_TOKEN"
   fi
 
   NTFY_ACCESS_CLIENT_ID="${NTFY_ACCESS_CLIENT_ID:-$(_readaccountconf_mutable NTFY_ACCESS_CLIENT_ID)}"
   NTFY_ACCESS_CLIENT_SECRET="${NTFY_ACCESS_CLIENT_SECRET:-$(_readaccountconf_mutable NTFY_ACCESS_CLIENT_SECRET)}"
+  _ntfy_access_id=""
+  _ntfy_access_secret=""
   if [ "$NTFY_ACCESS_CLIENT_ID" ] || [ "$NTFY_ACCESS_CLIENT_SECRET" ]; then
     if [ -z "$NTFY_ACCESS_CLIENT_ID" ] || [ -z "$NTFY_ACCESS_CLIENT_SECRET" ]; then
       _err "Cloudflare Access needs both NTFY_ACCESS_CLIENT_ID and NTFY_ACCESS_CLIENT_SECRET."
@@ -50,8 +53,8 @@ ntfy_send() {
     fi
     _saveaccountconf_mutable NTFY_ACCESS_CLIENT_ID "$NTFY_ACCESS_CLIENT_ID"
     _saveaccountconf_mutable NTFY_ACCESS_CLIENT_SECRET "$NTFY_ACCESS_CLIENT_SECRET"
-    export _H2="CF-Access-Client-Id: $NTFY_ACCESS_CLIENT_ID"
-    export _H3="CF-Access-Client-Secret: $NTFY_ACCESS_CLIENT_SECRET"
+    _ntfy_access_id="CF-Access-Client-Id: $NTFY_ACCESS_CLIENT_ID"
+    _ntfy_access_secret="CF-Access-Client-Secret: $NTFY_ACCESS_CLIENT_SECRET"
   fi
 
   case "$_statusCode" in
@@ -69,9 +72,17 @@ ntfy_send() {
     ;;
   esac
 
-  #_post sends five headers at most: the priority and the tags go in the
-  #query string, which ntfy reads the same way as the headers.
-  export _H4="Title: $PROJECT_NAME: $_subject"
+  #_post sends five headers at most (_H1 to _H5): the priority and the tags
+  #go in the query string, which ntfy reads the same way as the headers.
+  #wget forgets the headers given before an empty one, so the headers fill
+  #the slots from _H1 up, without an empty slot in between.
+  _ntfy_n=0
+  for _ntfy_header in "Title: $PROJECT_NAME: $_subject" "$_ntfy_auth" "$_ntfy_access_id" "$_ntfy_access_secret"; do
+    if [ "$_ntfy_header" ]; then
+      _ntfy_n=$(_math "$_ntfy_n" + 1)
+      eval "export _H$_ntfy_n=\"\$_ntfy_header\""
+    fi
+  done
 
   _data="$_content"
   response="$(_post "$_data" "$NTFY_URL/$NTFY_TOPIC?priority=$_priority&tags=$_tag" "" "POST" "")"
