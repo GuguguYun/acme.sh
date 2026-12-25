@@ -161,11 +161,20 @@ haproxy_deploy() {
   fi
 
   # MASTER_CLI is optional. No defaults are used. When the master CLI is used,
-  # all commands are sent with a prefix.
+  # all commands are sent with a prefix. It is saved on its own, so that a
+  # renewal still sends the prefix: the saved stats socket is only an address.
   _getdeployconf DEPLOY_HAPROXY_MASTER_CLI
   _debug2 DEPLOY_HAPROXY_MASTER_CLI "${DEPLOY_HAPROXY_MASTER_CLI}"
   if [ -n "${DEPLOY_HAPROXY_MASTER_CLI}" ]; then
-    Le_Deploy_haproxy_stats_socket="${DEPLOY_HAPROXY_MASTER_CLI}"
+    Le_Deploy_haproxy_master_cli="${DEPLOY_HAPROXY_MASTER_CLI}"
+    _savedomainconf Le_Deploy_haproxy_master_cli "${Le_Deploy_haproxy_master_cli}"
+  elif [ -n "${DEPLOY_HAPROXY_STATS_SOCKET}" ]; then
+    # a stats socket given now replaces a saved master CLI
+    Le_Deploy_haproxy_master_cli=""
+    _cleardomainconf Le_Deploy_haproxy_master_cli
+  fi
+  if [ -n "${Le_Deploy_haproxy_master_cli}" ]; then
+    Le_Deploy_haproxy_stats_socket="${Le_Deploy_haproxy_master_cli}"
     _savedomainconf Le_Deploy_haproxy_stats_socket "${Le_Deploy_haproxy_stats_socket}"
     _cmdpfx="@1 " # command prefix used for master CLI only.
   fi
